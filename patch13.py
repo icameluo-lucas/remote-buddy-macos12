@@ -114,6 +114,10 @@ func rbSleep(_ seconds: Double) async throws {
     let nanoseconds = UInt64(min(clamped * 1_000_000_000, Double(UInt64.max / 2)))
     try await Task.sleep(nanoseconds: nanoseconds)
 }
+
+func rbSleep<S: BinaryInteger>(_ seconds: S) async throws {
+    try await rbSleep(Double(seconds))
+}
 '''
 new_file("Sources/RemoteBuddy/Support/RBCompat.swift", sleep_shim)
 
@@ -436,7 +440,7 @@ subre(
 subre(
     ob,
     r"\n\n                VStack\(alignment: \.leading, spacing: 6\) \{.*?\n                \}\n            \}\n            \.font\(\.system\(size: 14\)\)",
-    "\n            }\n            .font(.system(size: 14))",
+    "\n            .font(.system(size: 14))",
     "Onboarding ViewThatFits second variant",
 )
 
@@ -449,15 +453,29 @@ sub1(ui_components, "\n            .tracking(-0.5)", "", "tracking(-0.5)")
 guide = ROOT / "Sources/RemoteBuddy/Settings/ConnectionDeviceUsageGuide.swift"
 sub1(
     guide,
-    '''                            + Text(" · ")
+    '''                        (
+                            Text(LocalizedMessage(item.titleKey, arguments: item.titleArguments).text(using: localization))
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.primary)
+                            + Text(" · ")
                                 .foregroundStyle(.tertiary)
                             + Text(LocalizedMessage(item.detailKey, arguments: item.detailArguments).text(using: localization))
-                                .foregroundStyle(.secondary)''',
-    '''                            + Text(" · ")
+                                .foregroundStyle(.secondary)
+                        )
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)''',
+    '''                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(LocalizedMessage(item.titleKey, arguments: item.titleArguments).text(using: localization))
+                                .fontWeight(.semibold)
+                                .foregroundColor(.primary)
+                            Text("·")
                                 .foregroundColor(.tertiary)
-                            + Text(LocalizedMessage(item.detailKey, arguments: item.detailArguments).text(using: localization))
-                                .foregroundColor(.secondary)''',
-    "Text concatenation foregroundColor",
+                            Text(LocalizedMessage(item.detailKey, arguments: item.detailArguments).text(using: localization))
+                                .foregroundColor(.secondary)
+                        }
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)''',
+    "Text concatenation -> HStack",
 )
 
 wizard = ROOT / "Sources/RemoteBuddy/Settings/NewRemoteProbeWizardView.swift"
