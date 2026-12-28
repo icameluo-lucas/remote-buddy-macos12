@@ -23,19 +23,13 @@ jobs:
         run: |
           set -euo pipefail
           ls -d /Applications/Xcode*.app
-          chosen=""
-          for app in /Applications/Xcode*.app; do
-            version=$("$app/Contents/Developer/usr/bin/swift" --version 2>&1 | head -1 || true)
-            echo "$app -> $version"
-            if [[ "$version" =~ Swift\ version\ (6\.[2-9]|[7-9]\.) ]]; then
-              chosen="$app"
-            fi
-          done
-          if [[ -z "$chosen" ]]; then echo "no Xcode with Swift 6.2+ found" >&2; exit 1; fi
+          chosen="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)"
+          if [[ -z "$chosen" ]]; then chosen="$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"; fi
           echo "Selected $chosen"
-          sudo xcode-select -s "$chosen/Contents/Developer"
+          sudo xcode-select -s "$chosen"
           swift --version
           xcodebuild -version
+          xcrun --show-sdk-path
 
       - name: Fetch upstream source (pinned)
         run: |
