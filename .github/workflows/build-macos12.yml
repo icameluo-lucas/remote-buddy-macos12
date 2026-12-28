@@ -1,0 +1,98 @@
+name: build-macos12
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: Swift build configuration
+        default: debug
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode with Swift 6.2+
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app
+          chosen=""
+          for app in /Applications/Xcode*.app; do
+            version=$("$app/Contents/Developer/usr/bin/swift" --version 2>&1 | head -1 || true)
+            echo "$app -> $version"
+            if [[ "$version" =~ Swift\ version\ (6\.[2-9]|[7-9]\.) ]]; then
+              chosen="$app"
+            fi
+          done
+          if [[ -z "$chosen" ]]; then echo "no Xcode with Swift 6.2+ found" >&2; exit 1; fi
+          echo "Selected $chosen"
+          sudo xcode-select -s "$chosen/Contents/Developer"
+          swift --version
+          xcodebuild -version
+
+      - name: Fetch upstream source (pinned)
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            -o src.tar.gz \
+            "https://api.github.com/repos/zfdang/remote-buddy/tarball/4875b7a0d33b95929ec86a538afd9da566262784"
+          mkdir src && tar -xzf src.tar.gz -C src --strip-components=1
+          du -sh src
+
+      - name: Apply macOS 12 patches
+        run: python3 patch.py src
+
+      - name: Build app (x86_64, macOS 12 target)
+        working-directory: src
+        env:
+          BUILD_ARCH: x86_64
+          CONFIGURATION: ${{ inputs.configuration || 'debug' }}
+          SWIFT_BUILD_DISABLE_INDEX_STORE: "1"
+        run: |
+          set -euo pipefail
+          chmod +x scripts/*.sh
+          ./scripts/build-app.sh
+
+      - name: Build audio driver (x86_64, macOS 12 target)
+        working-directory: src
+        env:
+          BUILD_ARCH: x86_64
+        run: |
+          set -euo pipefail
+          ./scripts/build-driver.sh
+
+      - name: Report build results
+        working-directory: src
+        run: |
+          set -euo pipefail
+          ls -la dist
+          for bin in "dist/Remote Buddy.app/Contents/MacOS/RemoteBuddy" "dist/RemoteBuddyMic.driver/Contents/MacOS/RemoteBuddyMic"; do
+            echo "== $bin"
+            file "$bin"
+            vtool -show-build "$bin" 2>/dev/null | head -12 || true
+            codesign -dv --verbose=2 "$bin" 2>&1 | head -8 || true
+          done
+          plutil -p "dist/Remote Buddy.app/Contents/Info.plist" | grep -E "LSMinimumSystemVersion|CFBundleShortVersionString|CFBundleVersion|SUFeedURL"
+
+      - name: Package artifact
+        working-directory: src
+        run: |
+          set -euo pipefail
+          ditto -c -k --sequesterRsrc --keepParent dist RemoteBuddy-macos12-${{ inputs.configuration || 'debug' }}.zip
+          ls -lh RemoteBuddy-macos12-*.zip
+          shasum -a 256 RemoteBuddy-macos12-*.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RemoteBuddy-macos12-${{ inputs.configuration || 'debug' }}
+          path: src/RemoteBuddy-macos12-*.zip
+          if-no-files-found: error
+          retention-days: 14
