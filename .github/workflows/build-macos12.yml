@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
@@ -42,10 +42,7 @@ jobs:
           du -sh src
 
       - name: Apply macOS 12 patches
-        run: |
-          set -euo pipefail
-          python3 patch.py src
-          python3 patch13.py src
+        run: python3 patch.py src
 
       - name: Build app (x86_64, macOS 12 target)
         working-directory: src
