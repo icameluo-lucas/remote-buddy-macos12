@@ -114,10 +114,6 @@ func rbSleep(_ seconds: Double) async throws {
     let nanoseconds = UInt64(min(clamped * 1_000_000_000, Double(UInt64.max / 2)))
     try await Task.sleep(nanoseconds: nanoseconds)
 }
-
-func rbSleep<S: BinaryInteger>(_ seconds: S) async throws {
-    try await rbSleep(Double(seconds))
-}
 '''
 new_file("Sources/RemoteBuddy/Support/RBCompat.swift", sleep_shim)
 
@@ -130,8 +126,8 @@ for p in sorted(SRC.rglob("*.swift")):
     t = read(p)
     if "Task.sleep(for:" not in t:
         continue
-    t = re.sub(r"Task\.sleep\(for: \.seconds\(([^()]*)\)\)", lambda m: f"rbSleep({m.group(1)})", t)
-    t = re.sub(r"Task\.sleep\(for: \.milliseconds\(([^()]*)\)\)", lambda m: f"rbSleep(({m.group(1)}) / 1000.0)", t)
+    t = re.sub(r"Task\.sleep\(for: \.seconds\(([^()]*)\)\)", lambda m: f"rbSleep(Double({m.group(1)}))", t)
+    t = re.sub(r"Task\.sleep\(for: \.milliseconds\(([^()]*)\)\)", lambda m: f"rbSleep(Double({m.group(1)}) / 1000.0)", t)
     if "Task.sleep(for:" in t:
         raise SystemExit(f"unconverted Task.sleep in {p}")
     write(p, t)
@@ -469,7 +465,7 @@ sub1(
                                 .fontWeight(.semibold)
                                 .foregroundColor(.primary)
                             Text("·")
-                                .foregroundColor(.tertiary)
+                                .foregroundColor(Color.secondary.opacity(0.55))
                             Text(LocalizedMessage(item.detailKey, arguments: item.detailArguments).text(using: localization))
                                 .foregroundColor(.secondary)
                         }
